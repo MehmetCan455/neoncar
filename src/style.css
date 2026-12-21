@@ -869,18 +869,58 @@ html, body {
 
 /* Portrait phone responsiveness */
 @media (max-width: 640px) {
-  .hud-top-center {
-    top: max(76px, calc(env(safe-area-inset-top) + 68px));
-    width: min(260px, 58vw);
+  .hud-top-left {
+    gap: 6px;
   }
-  #minimap {
-    width: 96px;
-    height: 76px;
+  .pos-card {
+    padding: 6px 10px;
+  }
+  #hud-pos {
+    font-size: 1.55rem;
+  }
+  .pos-suffix {
+    font-size: 0.75rem;
+    margin-right: 2px;
+  }
+  .pos-total {
+    font-size: 0.8rem;
+  }
+  .race-stats {
+    padding: 5px 8px;
+  }
+  .stat-row {
+    gap: 7px;
+    font-size: 0.7rem;
+  }
+  .hud-top-right {
+    gap: 6px;
+  }
+  .hud-actions {
+    gap: 4px;
   }
   .icon-btn {
-    width: 32px;
-    height: 32px;
-    font-size: 0.88rem;
+    width: 28px;
+    height: 28px;
+    font-size: 0.78rem;
+    border-radius: 7px;
+  }
+  .hud-top-center {
+    top: max(56px, calc(env(safe-area-inset-top) + 52px));
+    left: max(12px, env(safe-area-inset-left));
+    right: max(118px, calc(env(safe-area-inset-right) + 112px));
+    width: auto;
+    transform: none;
+  }
+  .finish-bar-wrap {
+    padding: 6px 10px 7px;
+  }
+  .finish-bar-label {
+    font-size: 0.66rem;
+    margin-bottom: 4px;
+  }
+  #minimap {
+    width: 88px;
+    height: 70px;
   }
   .pedal-brake {
     width: 86px;

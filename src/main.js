@@ -421,7 +421,7 @@ function updateHUD() {
 
   const totalRaceDist = targetLaps * track.totalLength;
   const distLeft = Math.max(0, Math.round(totalRaceDist - playerCar.totalProgress));
-  hudDist.textContent = distLeft === 0 ? 'FINISHED!' : `${distLeft.toLocaleString()}m TO FINISH`;
+  hudDist.textContent = distLeft === 0 ? 'FINISHED!' : `${distLeft.toLocaleString('en-US')}m TO FINISH`;
   const pct = THREE.MathUtils.clamp((playerCar.totalProgress / totalRaceDist) * 100, 0, 100);
   hudProgressFill.style.width = `${pct}%`;
 

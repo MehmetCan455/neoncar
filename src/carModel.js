@@ -159,8 +159,8 @@ export function createCarMesh({ primaryColor = 0xe11d48, accentColor = 0x111827,
   roof.castShadow = true;
   bodyTilt.add(roof);
 
-  const roofStripe = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.02, 1.26), stripeMat);
-  roofStripe.position.set(0, 1.225, 0.14);
+  const roofStripe = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.015, 1.24), stripeMat);
+  roofStripe.position.set(0, 1.224, 0.14);
   bodyTilt.add(roofStripe);
 
   const fastback = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.30, 1.05), paintMat);
@@ -236,9 +236,12 @@ export function createCarMesh({ primaryColor = 0xe11d48, accentColor = 0x111827,
     nctx.fillText(number, 64, 68);
     const nTex = new THREE.CanvasTexture(nc);
     nTex.colorSpace = THREE.SRGBColorSpace;
-    const badge = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.56), new THREE.MeshBasicMaterial({ map: nTex }));
+    const badge = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.56, 0.56),
+      new THREE.MeshBasicMaterial({ map: nTex, polygonOffset: true, polygonOffsetFactor: -2 })
+    );
     badge.rotation.x = -Math.PI / 2;
-    badge.position.set(0, 1.23, 0.18);
+    badge.position.set(0, 1.248, 0.14);
     bodyTilt.add(badge);
   }
 

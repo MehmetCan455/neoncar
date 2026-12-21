@@ -732,29 +732,42 @@ export class Track {
   _buildMountains() {
     const group = new THREE.Group();
     const mat = new THREE.MeshStandardMaterial({
-      color: 0x566575,
-      roughness: 0.95,
+      color: 0x5c6b7c,
+      roughness: 0.94,
+      metalness: 0.02
+    });
+    const ridgeMat = new THREE.MeshStandardMaterial({
+      color: 0x4b5968,
+      roughness: 0.96,
       metalness: 0.02
     });
     const capMat = new THREE.MeshStandardMaterial({
-      color: 0xdce4ee,
-      roughness: 0.85
+      color: 0xe6edf5,
+      roughness: 0.85,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1
     });
-    const count = 26;
+    const count = 28;
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2;
-      const dist = 1020 + (i % 3) * 140;
-      const r = 135 + ((i * 37) % 110);
-      const h = 110 + ((i * 53) % 165);
+      const dist = 1040 + (i % 3) * 125;
+      const r = 175 + ((i * 37) % 120);
+      const h = 88 + ((i * 47) % 115);
       const mx = -290 + Math.cos(a) * dist;
       const mz = 60 + Math.sin(a) * dist;
-      const peak = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), mat);
-      peak.position.set(mx, h * 0.42, mz);
+      const peak = new THREE.Mesh(new THREE.ConeGeometry(r, h, 9), i % 2 === 0 ? mat : ridgeMat);
+      peak.position.set(mx, h * 0.40, mz);
+      peak.scale.set(1.25, 1.0, 0.92);
       peak.rotation.y = i * 1.1;
       group.add(peak);
-      if (h > 200) {
-        const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.28, h * 0.28, 7), capMat);
-        cap.position.set(mx, h * 0.78, mz);
+      if (h > 145) {
+        const capH = h * 0.30;
+        const capR = r * 0.325;
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(capR, capH, 9), capMat);
+        // Position cleanly above the main cone slope to eliminate any Z-fighting
+        cap.position.set(mx, h * 0.40 + h * 0.5 - capH * 0.46 + 1.8, mz);
+        cap.scale.set(1.25, 1.0, 0.92);
         cap.rotation.y = i * 1.1;
         group.add(cap);
       }
