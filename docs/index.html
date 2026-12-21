@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0b1120" />
+  <title>Apex GT — 3D Racing</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230b1120'/><path d='M7 22L16 7l9 15h-5l-4-7-4 7z' fill='%23ff2a3c'/><rect x='7' y='24' width='18' height='3' fill='%2300e5ff'/></svg>" />
+  <script type="module" crossorigin src="./assets/index-caZ_n7MS.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/three-CFBguM2J.js">
+  <link rel="stylesheet" crossorigin href="./assets/index-JWd1TtQe.css">
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Wrong Way Warning -->
+  <div id="wrong-way" class="hidden">WRONG WAY</div>
+
+  <!-- Countdown Lights Overlay -->
+  <div id="countdown-overlay" class="hidden">
+    <div class="f1-lights-box">
+      <div class="f1-lamp" data-idx="0"></div>
+      <div class="f1-lamp" data-idx="1"></div>
+      <div class="f1-lamp" data-idx="2"></div>
+      <div class="f1-lamp" data-idx="3"></div>
+      <div class="f1-lamp" data-idx="4"></div>
+    </div>
+    <div id="countdown-text">READY</div>
+  </div>
+
+  <!-- Active Race HUD -->
+  <div id="hud" class="hidden">
+    <!-- Top Left: Position, Lap, Timer -->
+    <div class="hud-top-left">
+      <div class="pos-card">
+        <span id="hud-pos">5</span><span id="hud-pos-suffix" class="pos-suffix">th</span>
+        <span class="pos-total">/ 6</span>
+      </div>
+      <div class="race-stats">
+        <div class="stat-row">
+          <span class="stat-label">LAP</span>
+          <span id="hud-lap" class="stat-val">1/1</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">TIME</span>
+          <span id="hud-timer" class="stat-val mono">00:00.0</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top Center: Distance to Finish Progress Bar -->
+    <div class="hud-top-center">
+      <div class="finish-bar-wrap">
+        <div class="finish-bar-label">
+          <span id="hud-dist">3,200m TO FINISH</span>
+          <span class="finish-flag">🏁</span>
+        </div>
+        <div class="finish-bar-track">
+          <div id="hud-progress-fill" class="finish-bar-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top Right: Minimap + Action Controls -->
+    <div class="hud-top-right">
+      <div class="hud-actions">
+        <button id="btn-recenter" class="icon-btn" title="Recenter Tilt">⊕</button>
+        <button id="btn-camera" class="icon-btn" title="Switch Camera (C)">🎥</button>
+        <button id="btn-reset" class="icon-btn" title="Reset Car (R)">↺</button>
+        <button id="btn-mute" class="icon-btn" title="Toggle Sound">🔊</button>
+        <button id="btn-pause" class="icon-btn" title="Pause (P)">⏸</button>
+      </div>
+      <div class="minimap-wrap">
+        <canvas id="minimap" width="150" height="120"></canvas>
+      </div>
+    </div>
+
+    <!-- Bottom Center: Speedometer, RPM, Gear & Live Tilt Gauge -->
+    <div class="hud-bottom-center">
+      <div class="tilt-gauge-wrap" title="Tilt Steering Indicator">
+        <div class="tilt-gauge-label">
+          <span id="tilt-status-dot" class="tilt-dot"></span>
+          <span id="tilt-status-text">TILT / KEYS</span>
+        </div>
+        <div class="tilt-bar">
+          <div class="tilt-center-tick"></div>
+          <div id="tilt-indicator" class="tilt-indicator"></div>
+        </div>
+      </div>
+
+      <div class="speed-cluster">
+        <div id="rpm-lights" class="rpm-lights">
+          <span></span><span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span><span></span>
+        </div>
+        <div class="speed-main">
+          <div class="gear-box" id="hud-gear">1</div>
+          <div class="speed-num-wrap">
+            <span id="hud-speed">0</span>
+            <span class="speed-unit">KM/H</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Optional Fallback Touch Steer Buttons (shown if tilt unavailable/denied on touch or toggled) -->
+    <div id="touch-steer-pad" class="hidden">
+      <button id="btn-steer-left" class="steer-btn" aria-label="Steer Left">◀</button>
+      <button id="btn-steer-right" class="steer-btn" aria-label="Steer Right">▶</button>
+    </div>
+
+    <!-- On-Screen Brake & Gas Pedals -->
+    <button id="pedal-brake" class="pedal pedal-brake" aria-label="Brake Pedal">
+      <div class="pedal-plate">
+        <div class="pedal-grooves"></div>
+        <span class="pedal-label">BRAKE</span>
+      </div>
+    </button>
+    <button id="pedal-gas" class="pedal pedal-gas" aria-label="Gas Pedal">
+      <div class="pedal-plate">
+        <div class="pedal-grooves"></div>
+        <span class="pedal-label">GAS</span>
+      </div>
+    </button>
+  </div>
+
+  <!-- Start Screen Overlay -->
+  <div id="start-overlay" class="overlay">
+    <div class="menu-card">
+      <div class="brand-badge">GRAND PRIX EDITION</div>
+      <h1 class="game-title">APEX <span class="accent">GT</span></h1>
+      <p class="subtitle">3D Circuit Racing vs 5 AI Bots</p>
+
+      <div class="options-grid">
+        <div class="opt-group">
+          <label>CAR LIVERY</label>
+          <div class="color-picker" id="livery-picker">
+            <button class="swatch active" data-color="0xe11d48" data-accent="0x111827" style="--sw:#e11d48" aria-label="Crimson"></button>
+            <button class="swatch" data-color="0x00b4d8" data-accent="0x0b132b" style="--sw:#00b4d8" aria-label="Cyan"></button>
+            <button class="swatch" data-color="0xf97316" data-accent="0x18181b" style="--sw:#f97316" aria-label="Papaya"></button>
+            <button class="swatch" data-color="0xf4f4f5" data-accent="0xdc2626" style="--sw:#f4f4f5" aria-label="White"></button>
+          </div>
+        </div>
+
+        <div class="opt-group">
+          <label>RACE LENGTH</label>
+          <div class="seg-group" id="laps-picker">
+            <button class="seg-btn active" data-laps="1">1 Lap</button>
+            <button class="seg-btn" data-laps="2">2 Laps</button>
+            <button class="seg-btn" data-laps="3">3 Laps</button>
+          </div>
+        </div>
+
+        <div class="opt-group">
+          <label>AI DIFFICULTY</label>
+          <div class="seg-group" id="diff-picker">
+            <button class="seg-btn" data-diff="0.88">Rookie</button>
+            <button class="seg-btn active" data-diff="0.97">Pro</button>
+            <button class="seg-btn" data-diff="1.05">Master</button>
+          </div>
+        </div>
+
+        <div class="opt-group">
+          <label>TILT SENSITIVITY</label>
+          <div class="seg-group" id="sens-picker">
+            <button class="seg-btn" data-sens="low">Low</button>
+            <button class="seg-btn active" data-sens="med">Med</button>
+            <button class="seg-btn" data-sens="high">High</button>
+          </div>
+        </div>
+      </div>
+
+      <button id="btn-start" class="btn-primary">START RACE</button>
+
+      <div class="controls-hint">
+        <span>📱 Tilt phone to steer + hold Gas / Brake pedals</span>
+        <span>⌨️ WASD / Arrows · C Cam · R Reset</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pause Overlay -->
+  <div id="pause-overlay" class="overlay hidden">
+    <div class="menu-card compact">
+      <h2 class="overlay-heading">PAUSED</h2>
+      <div class="pause-toggles">
+        <label class="toggle-row">
+          <span>Show Touch Steer Buttons</span>
+          <input type="checkbox" id="toggle-touch-steer" />
+        </label>
+        <label class="toggle-row">
+          <span>Tilt Steering Enabled</span>
+          <input type="checkbox" id="toggle-tilt" checked />
+        </label>
+      </div>
+      <div class="btn-stack">
+        <button id="btn-resume" class="btn-primary">RESUME</button>
+        <button id="btn-restart-pause" class="btn-secondary">RESTART RACE</button>
+        <button id="btn-menu-pause" class="btn-ghost">MAIN MENU</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Finish Podium Overlay -->
+  <div id="finish-overlay" class="overlay hidden">
+    <div class="menu-card finish-card">
+      <div class="checker-header"></div>
+      <div class="finish-summary">
+        <div id="finish-pos-badge" class="finish-pos-badge">1ST PLACE</div>
+        <h2 class="overlay-heading">FINISH LINE</h2>
+        <div class="finish-metrics">
+          <div class="metric">
+            <span class="m-label">TIME</span>
+            <span id="finish-time" class="m-val mono">01:12.4</span>
+          </div>
+          <div class="metric">
+            <span class="m-label">TOP SPEED</span>
+            <span id="finish-topspeed" class="m-val">264 KM/H</span>
+          </div>
+          <div class="metric">
+            <span class="m-label">BEST LAP</span>
+            <span id="finish-bestlap" class="m-val mono">01:12.4</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="standings-list" class="standings-list"></div>
+
+      <div class="btn-row">
+        <button id="btn-race-again" class="btn-primary">RACE AGAIN</button>
+        <button id="btn-finish-menu" class="btn-secondary">MENU</button>
+      </div>
+    </div>
+  </div>
+
+</body>
+</html>
