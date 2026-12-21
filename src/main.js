@@ -467,7 +467,7 @@ function updateCamera(dt, elapsed) {
 
   const fx = -Math.sin(playerCar.heading);
   const fz = -Math.cos(playerCar.heading);
-  const speedRatio = THREE.MathUtils.clamp(Math.abs(playerCar.speed) / 72, 0, 1);
+  const speedRatio = THREE.MathUtils.clamp(Math.abs(playerCar.speed) / 98, 0, 1);
 
   let desiredPos, desiredLook, targetFov;
   if (cameraMode === 0) {
@@ -483,7 +483,7 @@ function updateCamera(dt, elapsed) {
       playerCar.y + 1.25,
       playerCar.z + fz * 11.0
     );
-    targetFov = 60 + speedRatio * 16;
+    targetFov = 60 + speedRatio * 22;
   } else if (cameraMode === 1) {
     // Hood Cam
     desiredPos = new THREE.Vector3(
@@ -496,7 +496,7 @@ function updateCamera(dt, elapsed) {
       playerCar.y + 1.12,
       playerCar.z + fz * 22.0
     );
-    targetFov = 66 + speedRatio * 14;
+    targetFov = 66 + speedRatio * 18;
   } else {
     // Far Broadcast Chase Cam
     desiredPos = new THREE.Vector3(
@@ -509,7 +509,7 @@ function updateCamera(dt, elapsed) {
       playerCar.y + 1.2,
       playerCar.z + fz * 8.0
     );
-    targetFov = 58 + speedRatio * 12;
+    targetFov = 58 + speedRatio * 16;
   }
 
   const lerpRate = cameraMode === 1 ? 1.0 : Math.min(1, dt * 8.5);

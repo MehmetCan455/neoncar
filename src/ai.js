@@ -59,7 +59,7 @@ export class AIController {
     this.targetLateral += (laneOffset - this.targetLateral) * 0.08;
 
     // Lookahead target point on track
-    const lookDist = clamp(14 + Math.abs(car.speed) * 0.52, 14, 42);
+    const lookDist = clamp(18 + Math.abs(car.speed) * 0.58, 18, 56);
     const targetSample = this.track.getSampleAtS(car.s + lookDist);
     const tx = targetSample.pos.x + targetSample.right.x * this.targetLateral;
     const tz = targetSample.pos.z + targetSample.right.z * this.targetLateral;
@@ -69,9 +69,9 @@ export class AIController {
     // Positive angleErr means target is to LEFT -> steer must be negative
     const steer = clamp(-angleErr * 2.15, -1, 1);
 
-    // Lookahead curvature speed planner (25m, 55m, 95m, 140m)
+    // Lookahead curvature speed planner
     let maxCurv = 0.0005;
-    for (const d of [22, 50, 88, 130]) {
+    for (const d of [28, 65, 110, 165]) {
       const s = this.track.getSampleAtS(car.s + d);
       const c = Math.abs(s.curvature);
       if (c > maxCurv) maxCurv = c;
@@ -86,9 +86,9 @@ export class AIController {
     }
 
     const effSkill = clamp(this.baseSkill * difficultyScale * paceAdjust, 0.78, 1.02);
-    const cornerGrip = 11.4 * effSkill;
+    const cornerGrip = 19.5 * effSkill;
     let targetSpeed = Math.sqrt(cornerGrip / maxCurv);
-    targetSpeed = clamp(targetSpeed, 22, 71.5 * effSkill);
+    targetSpeed = clamp(targetSpeed, 28, 96.0 * effSkill);
 
     // Slow slightly if way off-line
     if (Math.abs(car.lateral) > 7.5) targetSpeed *= 0.85;

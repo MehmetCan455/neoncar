@@ -124,7 +124,7 @@ export class SoundEngine {
     const screechAmt = Math.min(1, Math.max(0, (Math.abs(slip) - 2.4) / 7.5)) * (speedKmh > 25 ? 1 : 0);
     this.screechGain.gain.setTargetAtTime(screechAmt * 0.16, now, 0.04);
 
-    const windAmt = Math.min(1, speedKmh / 250);
+    const windAmt = Math.min(1, speedKmh / 340);
     this.windGain.gain.setTargetAtTime(windAmt * 0.09, now, 0.1);
   }
 
