@@ -9,14 +9,16 @@ import {
   createChevronTexture,
   createGuardrailTexture,
   createGrassTexture,
-  createGravelTexture
+  createGravelTexture,
+  createGrandstandCrowdTexture,
+  createPitFacadeTexture
 } from './textures.js';
 
-export const ROAD_HALF_WIDTH = 8.0;     // 16m asphalt width
-export const CURB_WIDTH = 1.3;          // ±8.0m to ±9.3m
-export const RUNOFF_OUTER = 12.2;       // gravel/grass shoulder to barrier
-export const BARRIER_HALF_WIDTH = 12.2; // metal guardrail position
-export const CAR_BARRIER_LIMIT = 11.15; // car center limit inside barrier
+export const ROAD_HALF_WIDTH = 6.8;     // Tighter 13.6m technical asphalt width
+export const CURB_WIDTH = 1.2;          // ±6.8m to ±8.0m
+export const RUNOFF_OUTER = 11.4;       // gravel/grass shoulder to barrier
+export const BARRIER_HALF_WIDTH = 11.4; // metal guardrail position
+export const CAR_BARRIER_LIMIT = 10.35; // car center limit inside barrier
 
 const SAMPLE_COUNT = 1200;
 
@@ -30,24 +32,24 @@ export class Track {
     this.startLights = [];
     this.finishFlags = [];
 
-    // Verified non-intersecting 16-point ~3.2 km Grand Prix circuit
-    // Start/Finish at (0,0,0) heading -Z along flat home straight
+    // Verified non-intersecting 16-point technical Grand Prix circuit
+    // Narrower road with sharper heavy-braking Turn 1, Forest Chicane & South Hairpin
     const rawPts = [
       [0, 0, 0],
       [0, 0, -280],
-      [-55, 3, -460],
-      [-210, 9, -560],
-      [-405, 14, -520],
-      [-550, 12, -370],
-      [-575, 8, -170],
-      [-440, 5, -45],
-      [-395, 7, 110],
-      [-530, 5, 245],
-      [-610, 2, 425],
-      [-520, 0, 610],
-      [-330, 0, 670],
-      [-145, 2, 590],
-      [-35, 1, 425],
+      [-40, 2, -420],
+      [-185, 8, -460],
+      [-360, 14, -490],
+      [-520, 12, -370],
+      [-565, 8, -195],
+      [-405, 5, -90],
+      [-345, 7, 65],
+      [-535, 5, 195],
+      [-620, 2, 385],
+      [-540, 0, 585],
+      [-375, 0, 625],
+      [-220, 2, 480],
+      [-85, 1, 380],
       [0, 0, 220]
     ].map(([x, y, z]) => new THREE.Vector3(x, y, z));
 
@@ -320,13 +322,15 @@ export class Track {
   }
 
   _buildRoadAndBarriers() {
-    // 1. Main asphalt road
+    // 1. Main asphalt road with aggregate bump map
     const asphalt = createAsphaltTextures(this.maxAnisotropy);
     const roadMat = new THREE.MeshStandardMaterial({
       map: asphalt.map,
       roughnessMap: asphalt.roughnessMap,
-      roughness: 0.9,
-      metalness: 0.05
+      bumpMap: asphalt.bumpMap,
+      bumpScale: 0.045,
+      roughness: 0.88,
+      metalness: 0.08
     });
     const roadGeom = this._buildRibbonGeometry(-ROAD_HALF_WIDTH, ROAD_HALF_WIDTH, 0.02, 16);
     const roadMesh = new THREE.Mesh(roadGeom, roadMat);
@@ -730,148 +734,267 @@ export class Track {
   }
 
   _buildMountains() {
-    const group = new THREE.Group();
-    const mat = new THREE.MeshStandardMaterial({
-      color: 0x5c6b7c,
-      roughness: 0.94,
-      metalness: 0.02
-    });
-    const ridgeMat = new THREE.MeshStandardMaterial({
-      color: 0x4b5968,
-      roughness: 0.96,
-      metalness: 0.02
-    });
-    const capMat = new THREE.MeshStandardMaterial({
-      color: 0xe6edf5,
-      roughness: 0.85,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1
-    });
-    const count = 28;
-    for (let i = 0; i < count; i++) {
-      const a = (i / count) * Math.PI * 2;
-      const dist = 1040 + (i % 3) * 125;
-      const r = 175 + ((i * 37) % 120);
-      const h = 88 + ((i * 47) % 115);
-      const mx = -290 + Math.cos(a) * dist;
-      const mz = 60 + Math.sin(a) * dist;
-      const peak = new THREE.Mesh(new THREE.ConeGeometry(r, h, 9), i % 2 === 0 ? mat : ridgeMat);
-      peak.position.set(mx, h * 0.40, mz);
-      peak.scale.set(1.25, 1.0, 0.92);
-      peak.rotation.y = i * 1.1;
-      group.add(peak);
-      if (h > 145) {
-        const capH = h * 0.30;
-        const capR = r * 0.325;
-        const cap = new THREE.Mesh(new THREE.ConeGeometry(capR, capH, 9), capMat);
-        // Position cleanly above the main cone slope to eliminate any Z-fighting
-        cap.position.set(mx, h * 0.40 + h * 0.5 - capH * 0.46 + 1.8, mz);
-        cap.scale.set(1.25, 1.0, 0.92);
-        cap.rotation.y = i * 1.1;
-        group.add(cap);
+    // Continuous sculpted FBM Alpine mountain range with smooth vertex colors
+    const innerR = 880;
+    const outerR = 1680;
+    const radialSegs = 160;
+    const ringSegs = 14;
+    const centerX = -290;
+    const centerZ = 60;
+
+    const verts = [];
+    const colors = [];
+    const indices = [];
+
+    const colPine = new THREE.Color(0x2d4a2b);
+    const colScree = new THREE.Color(0x525e4a);
+    const colRock = new THREE.Color(0x5d6673);
+    const colSnow = new THREE.Color(0xeef4fb);
+    const tmpCol = new THREE.Color();
+
+    for (let rIdx = 0; rIdx <= ringSegs; rIdx++) {
+      const rt = rIdx / ringSegs; // 0 = inner foot, 1 = outer edge
+      const radius = THREE.MathUtils.lerp(innerR, outerR, rt);
+      // Bell-curve ridge profile: smooth rise from valley floor to jagged peaks
+      const envelope = Math.sin(rt * Math.PI);
+
+      for (let aIdx = 0; aIdx <= radialSegs; aIdx++) {
+        const at = aIdx / radialSegs;
+        const angle = at * Math.PI * 2;
+
+        // Deterministic multi-octave FBM ridge noise (seamless around circle)
+        const n1 = Math.sin(angle * 5.0 + 0.6) * 0.5 + 0.5;
+        const n2 = Math.sin(angle * 11.0 + rt * 4.5 + 1.4) * 0.5 + 0.5;
+        const n3 = Math.cos(angle * 23.0 - rt * 7.2 + 2.1) * 0.5 + 0.5;
+        const n4 = Math.sin(angle * 41.0 + rt * 11.0) * 0.5 + 0.5;
+
+        const ridge = Math.pow(n1 * 0.45 + n2 * 0.30 + n3 * 0.16 + n4 * 0.09, 1.35);
+        const crestSharp = 1.0 - Math.abs(Math.sin(angle * 9.0 + rt * 3.0)) * 0.35;
+        const h = -6 + envelope * (65 + ridge * 245 * crestSharp);
+
+        const x = centerX + Math.cos(angle) * radius;
+        const z = centerZ + Math.sin(angle) * radius;
+        verts.push(x, h, z);
+
+        // Elevation + noise blended alpine biome coloring
+        const snowLine = 118 + (n2 - 0.5) * 38;
+        if (h < 22) {
+          tmpCol.copy(colPine).lerp(colScree, THREE.MathUtils.clamp((h - 4) / 20, 0, 1));
+        } else if (h < snowLine) {
+          tmpCol.copy(colScree).lerp(colRock, THREE.MathUtils.clamp((h - 22) / 55, 0, 1));
+        } else {
+          tmpCol.copy(colRock).lerp(colSnow, THREE.MathUtils.clamp((h - snowLine) / 38, 0, 1));
+        }
+        colors.push(tmpCol.r, tmpCol.g, tmpCol.b);
       }
     }
-    this.group.add(group);
+
+    const rowStride = radialSegs + 1;
+    for (let rIdx = 0; rIdx < ringSegs; rIdx++) {
+      for (let aIdx = 0; aIdx < radialSegs; aIdx++) {
+        const a = rIdx * rowStride + aIdx;
+        const b = a + 1;
+        const c = a + rowStride;
+        const d = c + 1;
+        indices.push(a, c, b, b, c, d);
+      }
+    }
+
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    geom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geom.setIndex(indices);
+    geom.computeVertexNormals();
+
+    const mountainMesh = new THREE.Mesh(
+      geom,
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.94,
+        metalness: 0.02,
+        side: THREE.DoubleSide
+      })
+    );
+    this.group.add(mountainMesh);
   }
 
   _buildTracksideProps() {
-    // 1. Grandstands & Pit Garage along the home straight (s ≈ 0..200m and trailing straight)
+    // 1. Realistic Textured Grandstands along the home straight
+    const crowdTex = createGrandstandCrowdTexture(this.maxAnisotropy);
+    const crowdMat = new THREE.MeshStandardMaterial({ map: crowdTex, roughness: 0.88, metalness: 0.04 });
+    const concreteMat = new THREE.MeshStandardMaterial({ color: 0x6b7280, roughness: 0.88 });
+    const darkSteelMat = new THREE.MeshStandardMaterial({ color: 0x1a202c, roughness: 0.38, metalness: 0.68 });
+    const accentRedMat = new THREE.MeshStandardMaterial({ color: 0xff2a3c, roughness: 0.42, metalness: 0.3 });
+    const floodMat = new THREE.MeshBasicMaterial({ color: 0xfff6e0 });
+
     const buildGrandstand = (x, y, z, rotY, len = 68) => {
       const g = new THREE.Group();
       g.position.set(x, y, z);
       g.rotation.y = rotY;
-      const concrete = new THREE.MeshStandardMaterial({ color: 0x8d959e, roughness: 0.85 });
-      const roofMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.5 });
-      const accent = new THREE.MeshStandardMaterial({ color: 0xff2a3c, roughness: 0.5 });
 
-      // Stepped seating tiers with colorful spectator blocks
-      const crowdColors = [0xdc2626, 0x2563eb, 0xfacc15, 0xf8fafc, 0x0ea5e9, 0x16a34a];
-      for (let t = 0; t < 6; t++) {
-        const step = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.0 + t * 0.9, len), concrete);
-        step.position.set(t * 2.1, (1.0 + t * 0.9) * 0.5, 0);
-        step.castShadow = true;
-        step.receiveShadow = true;
-        g.add(step);
+      // Solid concrete rear & side structural shell
+      const base = new THREE.Mesh(new THREE.BoxGeometry(12.5, 3.2, len), concreteMat);
+      base.position.set(6.2, 1.6, 0);
+      base.castShadow = true;
+      base.receiveShadow = true;
+      g.add(base);
 
-        for (let k = 0; k < 14; k++) {
-          const speck = new THREE.Mesh(
-            new THREE.BoxGeometry(1.1, 0.85, 3.6),
-            new THREE.MeshStandardMaterial({ color: crowdColors[(t * 3 + k) % crowdColors.length], roughness: 0.8 })
-          );
-          speck.position.set(t * 2.1 - 0.1, 1.35 + t * 0.9, -len / 2 + 3.2 + k * ((len - 6.4) / 13));
-          g.add(speck);
-        }
-      }
-      // Canopy roof
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(14.5, 0.5, len + 2), roofMat);
-      roof.position.set(5.6, 10.6, 0);
+      // Sloped seating bowl facing the track (-X) with detailed crowd texture
+      const bowl = new THREE.Mesh(new THREE.PlaneGeometry(len, 12.8), crowdMat);
+      bowl.rotation.y = -Math.PI / 2;
+      bowl.rotation.order = 'YXZ';
+      bowl.rotation.x = -0.68;
+      bowl.position.set(3.8, 5.2, 0);
+      bowl.receiveShadow = true;
+      g.add(bowl);
+
+      // Back enclosure wall
+      const backWall = new THREE.Mesh(new THREE.BoxGeometry(1.2, 9.6, len), concreteMat);
+      backWall.position.set(11.6, 4.8, 0);
+      backWall.castShadow = true;
+      g.add(backWall);
+
+      // Angled cantilevered roof truss
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(15.2, 0.55, len + 2.4), darkSteelMat);
+      roof.position.set(5.4, 11.4, 0);
       roof.rotation.z = 0.08;
       roof.castShadow = true;
       g.add(roof);
-      const fascia = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.1, len + 2), accent);
-      fascia.position.set(-1.5, 10.0, 0);
+
+      const fascia = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.15, len + 2.4), accentRedMat);
+      fascia.position.set(-2.1, 10.6, 0);
       g.add(fascia);
-      // Back support columns
-      for (let c = -1; c <= 1; c++) {
-        const col = new THREE.Mesh(new THREE.BoxGeometry(0.7, 10.5, 0.7), roofMat);
-        col.position.set(11.8, 5.25, c * (len * 0.42));
-        g.add(col);
+
+      // Stadium floodlight strip beneath canopy lip
+      const lightBar = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.25, len * 0.85), floodMat);
+      lightBar.position.set(-1.3, 10.3, 0);
+      g.add(lightBar);
+
+      // Support steel ribs
+      for (let c = -2; c <= 2; c++) {
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.65, 11.2, 0.65), darkSteelMat);
+        rib.position.set(11.2, 5.6, c * (len * 0.23));
+        g.add(rib);
       }
       this.group.add(g);
     };
 
-    // Right side grandstands along home straight (near x = +24)
-    buildGrandstand(22, 0, -25, 0, 74);
-    buildGrandstand(22, 0, -118, 0, 62);
-    buildGrandstand(22, 0, 65, 0, 56);
+    buildGrandstand(21, 0, -25, 0, 74);
+    buildGrandstand(21, 0, -118, 0, 62);
+    buildGrandstand(21, 0, 65, 0, 56);
 
-    // Pit garage building on left side of home straight
+    // 2. Architectural Pit Garage Complex with textured bays & glowing interiors
+    const pitFacadeTex = createPitFacadeTexture(this.maxAnisotropy);
     const pit = new THREE.Group();
-    pit.position.set(-24, 0, -28);
-    const pitBody = new THREE.Mesh(
-      new THREE.BoxGeometry(14, 7.2, 128),
-      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.72 })
+    pit.position.set(-23, 0, -28);
+    const pitShell = new THREE.Mesh(
+      new THREE.BoxGeometry(14, 9.2, 128),
+      new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.72 })
     );
-    pitBody.position.y = 3.6;
-    pitBody.castShadow = true;
-    pitBody.receiveShadow = true;
-    pit.add(pitBody);
-    const pitTrim = new THREE.Mesh(
-      new THREE.BoxGeometry(14.6, 1.2, 128.4),
-      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.5 })
+    pitShell.position.y = 4.6;
+    pitShell.castShadow = true;
+    pitShell.receiveShadow = true;
+    pit.add(pitShell);
+
+    const facade = new THREE.Mesh(
+      new THREE.PlaneGeometry(128, 9.2),
+      new THREE.MeshStandardMaterial({ map: pitFacadeTex, roughness: 0.45, metalness: 0.22 })
     );
-    pitTrim.position.y = 7.4;
+    facade.position.set(7.04, 4.6, 0);
+    facade.rotation.y = Math.PI / 2;
+    pit.add(facade);
+
+    const overhang = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.45, 130), darkSteelMat);
+    overhang.position.set(8.6, 4.55, 0);
+    overhang.castShadow = true;
+    pit.add(overhang);
+
+    const pitTrim = new THREE.Mesh(new THREE.BoxGeometry(14.8, 1.1, 130), darkSteelMat);
+    pitTrim.position.y = 9.5;
     pit.add(pitTrim);
-    const pitGlass = new THREE.Mesh(
-      new THREE.BoxGeometry(0.3, 2.3, 118),
-      new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.15, metalness: 0.85 })
-    );
-    pitGlass.position.set(7.02, 5.0, 0);
-    pit.add(pitGlass);
-    const bayMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.8 });
-    for (let i = 0; i < 8; i++) {
-      const bay = new THREE.Mesh(new THREE.BoxGeometry(0.25, 3.0, 9.5), bayMat);
-      bay.position.set(7.04, 1.5, -50 + i * 14.3);
-      pit.add(bay);
-    }
     this.group.add(pit);
 
-    // 2. Trackside light towers along start straight
-    const towerMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.65, roughness: 0.4 });
-    const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff4d6 });
+    // 3. Multi-story Race Control Tower overlooking the Finish Line
+    const tower = new THREE.Group();
+    tower.position.set(-22, 0, 48);
+    const towerCore = new THREE.Mesh(new THREE.BoxGeometry(11, 22, 14), concreteMat);
+    towerCore.position.y = 11;
+    towerCore.castShadow = true;
+    tower.add(towerCore);
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0x0f2744,
+      metalness: 0.88,
+      roughness: 0.08,
+      clearcoat: 1.0
+    });
+    for (let fl = 0; fl < 3; fl++) {
+      const box = new THREE.Mesh(new THREE.BoxGeometry(13.8, 3.2, 16.5), glassMat);
+      box.position.set(1.2, 11 + fl * 4.5, 0);
+      tower.add(box);
+      const ledge = new THREE.Mesh(new THREE.BoxGeometry(14.4, 0.65, 17.2), darkSteelMat);
+      ledge.position.set(1.2, 9.2 + fl * 4.5, 0);
+      tower.add(ledge);
+    }
+    const beacon = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.0, 16.5), accentRedMat);
+    beacon.position.set(6.8, 22.4, 0);
+    tower.add(beacon);
+    this.group.add(tower);
+
+    // 4. Trackside Stadium Light Towers
+    const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff5dc });
     for (let i = 0; i < 6; i++) {
       const z = -220 + i * 76;
       const side = i % 2 === 0 ? 1 : -1;
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.35, 19, 8), towerMat);
-      pole.position.set(side * 16.5, 9.5, z);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.36, 20, 8), darkSteelMat);
+      pole.position.set(side * 16.0, 10.0, z);
       this.group.add(pole);
-      const head = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.8, 1.8), lampMat);
-      head.position.set(side * 15.2, 19, z);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.9, 1.8), darkSteelMat);
+      head.position.set(side * 14.5, 20.0, z);
       this.group.add(head);
+      const lamp = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.65), lampMat);
+      lamp.position.set(side * 14.5, 19.52, z);
+      lamp.rotation.x = Math.PI / 2;
+      this.group.add(lamp);
     }
 
-    // 3. Instanced Pine / Cypress Trees outside 23m corridor
+    // 5. Red & White Tire Barrier Stacks along sharp braking corners
+    const tireStackGeom = new THREE.CylinderGeometry(0.58, 0.58, 1.15, 12);
+    const tireStackPositions = [];
+    for (let i = 0; i < SAMPLE_COUNT; i += 2) {
+      const s = this.samples[i];
+      if (Math.abs(s.curvature) > 0.0072) {
+        const outSide = -Math.sign(s.curvature);
+        tireStackPositions.push({
+          x: s.pos.x + s.right.x * outSide * (BARRIER_HALF_WIDTH - 0.55),
+          y: s.pos.y + 0.58,
+          z: s.pos.z + s.right.z * outSide * (BARRIER_HALF_WIDTH - 0.55),
+          red: Math.floor(i / 2) % 2 === 0
+        });
+      }
+    }
+    if (tireStackPositions.length > 0) {
+      const tireInst = new THREE.InstancedMesh(
+        tireStackGeom,
+        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0.05 }),
+        tireStackPositions.length
+      );
+      const td = new THREE.Object3D();
+      const cRed = new THREE.Color(0xdc2626);
+      const cWhite = new THREE.Color(0xf1f5f9);
+      tireStackPositions.forEach((tp, idx) => {
+        td.position.set(tp.x, tp.y, tp.z);
+        td.rotation.set(0, 0, 0);
+        td.scale.setScalar(1);
+        td.updateMatrix();
+        tireInst.setMatrixAt(idx, td.matrix);
+        tireInst.setColorAt(idx, tp.red ? cRed : cWhite);
+      });
+      tireInst.instanceMatrix.needsUpdate = true;
+      if (tireInst.instanceColor) tireInst.instanceColor.needsUpdate = true;
+      this.group.add(tireInst);
+    }
+
+    // 6. Multi-tiered Natural Conifer Trees with subtle green hue variation
     const treePositions = [];
     let seed = 9001;
     const rand = () => {
@@ -883,10 +1006,9 @@ export class Track {
     const minZ = this.bounds.minZ - 240;
     const maxZ = this.bounds.maxZ + 240;
 
-    for (let tries = 0; tries < 2400 && treePositions.length < 360; tries++) {
+    for (let tries = 0; tries < 2800 && treePositions.length < 420; tries++) {
       const x = minX + rand() * (maxX - minX);
       const z = minZ + rand() * (maxZ - minZ);
-      // Avoid pit/grandstand zone
       if (x > -48 && x < 48 && z > -175 && z < 115) continue;
 
       let minD2 = Infinity;
@@ -901,36 +1023,68 @@ export class Track {
           ny = tp.y;
         }
       }
-      if (minD2 < 24 * 24) continue;
-      if (minD2 > 220 * 220 && rand() > 0.35) continue;
+      if (minD2 < 23 * 23) continue;
+      if (minD2 > 240 * 240 && rand() > 0.35) continue;
 
-      const scale = 0.8 + rand() * 0.9;
-      treePositions.push({ x, y: ny - 0.6, z, s: scale, rot: rand() * Math.PI * 2 });
+      treePositions.push({
+        x, y: ny - 0.5, z,
+        s: 0.78 + rand() * 0.95,
+        rot: rand() * Math.PI * 2,
+        hueShift: rand()
+      });
     }
 
-    const trunkGeom = new THREE.CylinderGeometry(0.32, 0.48, 3.8, 6);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.95 });
-    const folGeom = new THREE.ConeGeometry(2.6, 8.8, 7);
-    const folMat = new THREE.MeshStandardMaterial({ color: 0x2f5a2e, roughness: 0.88 });
+    const trunkGeom = new THREE.CylinderGeometry(0.28, 0.45, 3.6, 6);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4f3528, roughness: 0.95 });
+    const tier1Geom = new THREE.ConeGeometry(3.0, 5.2, 8);
+    const tier2Geom = new THREE.ConeGeometry(2.3, 4.8, 8);
+    const tier3Geom = new THREE.ConeGeometry(1.5, 4.2, 8);
+    const folMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
+
     const trunks = new THREE.InstancedMesh(trunkGeom, trunkMat, treePositions.length);
-    const fols = new THREE.InstancedMesh(folGeom, folMat, treePositions.length);
+    const t1 = new THREE.InstancedMesh(tier1Geom, folMat, treePositions.length);
+    const t2 = new THREE.InstancedMesh(tier2Geom, folMat, treePositions.length);
+    const t3 = new THREE.InstancedMesh(tier3Geom, folMat, treePositions.length);
     const dummy = new THREE.Object3D();
+    const folCol = new THREE.Color();
 
     treePositions.forEach((t, i) => {
-      dummy.position.set(t.x, t.y + 1.9 * t.s, t.z);
+      dummy.position.set(t.x, t.y + 1.8 * t.s, t.z);
       dummy.scale.setScalar(t.s);
       dummy.rotation.set(0, t.rot, 0);
       dummy.updateMatrix();
       trunks.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(t.x, t.y + 6.9 * t.s, t.z);
-      dummy.scale.set(t.s, t.s * (0.9 + (i % 3) * 0.14), t.s);
+      dummy.position.set(t.x, t.y + 4.4 * t.s, t.z);
       dummy.updateMatrix();
-      fols.setMatrixAt(i, dummy.matrix);
+      t1.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(t.x, t.y + 7.2 * t.s, t.z);
+      dummy.rotation.set(0, t.rot + 0.5, 0);
+      dummy.updateMatrix();
+      t2.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(t.x, t.y + 9.6 * t.s, t.z);
+      dummy.rotation.set(0, t.rot + 1.0, 0);
+      dummy.updateMatrix();
+      t3.setMatrixAt(i, dummy.matrix);
+
+      // Rich varied pine/cypress greens
+      folCol.setHSL(0.28 + t.hueShift * 0.08, 0.34 + t.hueShift * 0.14, 0.21 + t.hueShift * 0.09);
+      t1.setColorAt(i, folCol);
+      folCol.offsetHSL(0, 0, 0.03);
+      t2.setColorAt(i, folCol);
+      folCol.offsetHSL(0, 0, 0.03);
+      t3.setColorAt(i, folCol);
     });
     trunks.instanceMatrix.needsUpdate = true;
-    fols.instanceMatrix.needsUpdate = true;
-    this.group.add(trunks, fols);
+    t1.instanceMatrix.needsUpdate = true;
+    t2.instanceMatrix.needsUpdate = true;
+    t3.instanceMatrix.needsUpdate = true;
+    if (t1.instanceColor) t1.instanceColor.needsUpdate = true;
+    if (t2.instanceColor) t2.instanceColor.needsUpdate = true;
+    if (t3.instanceColor) t3.instanceColor.needsUpdate = true;
+    this.group.add(trunks, t1, t2, t3);
   }
 
   _buildCornerSignage() {

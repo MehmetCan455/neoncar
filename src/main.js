@@ -1,5 +1,9 @@
 import './style.css';
 import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { createSkyAndEnv } from './textures.js';
 import { Track } from './track.js';
 import { createCarMesh } from './carModel.js';
@@ -20,6 +24,8 @@ const countdownOverlay = document.getElementById('countdown-overlay');
 const countdownText = document.getElementById('countdown-text');
 const countdownLamps = Array.from(document.querySelectorAll('.f1-lamp'));
 const wrongWayEl = document.getElementById('wrong-way');
+const draftBadgeEl = document.getElementById('draft-badge');
+const speedVignetteEl = document.getElementById('speed-vignette');
 
 const hudPos = document.getElementById('hud-pos');
 const hudPosSuffix = document.getElementById('hud-pos-suffix');
@@ -51,7 +57,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0xd8c8b6, 0.00058);
+scene.fog = new THREE.FogExp2(0xd9c2a8, 0.00052);
 
 const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.25, 2200);
 
@@ -60,14 +66,35 @@ const { skyDome, envMap } = createSkyAndEnv(renderer);
 scene.add(skyDome);
 scene.environment = envMap;
 
-// Lighting (golden-hour sunlight + sky/ground hemisphere fill)
-const hemiLight = new THREE.HemisphereLight(0xaad2ff, 0x5c6848, 0.95);
+// HDR Post-Processing Composer (Bloom for glowing LED tail lights, flames & sun)
+let composer = null;
+let bloomPass = null;
+try {
+  const initW = window.innerWidth;
+  const initH = window.innerHeight;
+  const rt = new THREE.WebGLRenderTarget(initW, initH, {
+    type: THREE.HalfFloatType,
+    samples: renderer.capabilities.isWebGL2 ? 4 : 0
+  });
+  composer = new EffectComposer(renderer, rt);
+  composer.addPass(new RenderPass(scene, camera));
+  bloomPass = new UnrealBloomPass(new THREE.Vector2(initW, initH), 0.36, 0.45, 0.88);
+  composer.addPass(bloomPass);
+  composer.addPass(new OutputPass());
+} catch {
+  composer = null;
+  bloomPass = null;
+}
+
+// Lighting (rich golden-hour sunlight + crisp sky/ground hemisphere fill)
+const hemiLight = new THREE.HemisphereLight(0xaed4ff, 0x566444, 0.92);
 scene.add(hemiLight);
 
-const sunLight = new THREE.DirectionalLight(0xfff1d6, 2.35);
+const sunLight = new THREE.DirectionalLight(0xffebd2, 2.65);
 sunLight.position.set(160, 210, 120);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(1024, 1024);
+const shadowRes = window.innerWidth >= 768 ? 2048 : 1024;
+sunLight.shadow.mapSize.set(shadowRes, shadowRes);
 sunLight.shadow.camera.near = 20;
 sunLight.shadow.camera.far = 420;
 const sd = 75;
@@ -75,7 +102,8 @@ sunLight.shadow.camera.left = -sd;
 sunLight.shadow.camera.right = sd;
 sunLight.shadow.camera.top = sd;
 sunLight.shadow.camera.bottom = -sd;
-sunLight.shadow.bias = -0.0006;
+sunLight.shadow.bias = -0.0005;
+sunLight.shadow.normalBias = 0.02;
 scene.add(sunLight);
 scene.add(sunLight.target);
 
@@ -97,7 +125,7 @@ let gameState = 'menu'; // 'menu' | 'countdown' | 'racing' | 'paused' | 'finishe
 let selectedColor = 0xe11d48;
 let selectedAccent = 0x111827;
 let targetLaps = 1;
-let difficultyScale = 0.97;
+let difficultyScale = 1.03; // Pro default (tougher racing)
 let cameraMode = 0; // 0: Dynamic Chase, 1: Hood, 2: Far Chase
 let raceTime = 0;
 let countdownTimer = 0;
@@ -121,14 +149,14 @@ function handleImpact(intensity, kind, carA, carB) {
   if (src) effects.emitSparks(src.x, src.y, src.z, kind === 'wall' ? 7 : 5);
 }
 
-// Slot mapping: 0=P1 (front), 1=P2, 2=P3, 3=P4, 4=P5 (player), 5=P6
+// Slot mapping: 0=P1..4=P5 (AI pack), 5=P6 (player starts LAST for full challenge!)
 const slotAssignments = [
   { aiIdx: 0, slot: 0 },
   { aiIdx: 1, slot: 1 },
   { aiIdx: 2, slot: 2 },
   { aiIdx: 3, slot: 3 },
-  { player: true, slot: 4 },
-  { aiIdx: 4, slot: 5 }
+  { aiIdx: 4, slot: 4 },
+  { player: true, slot: 5 }
 ];
 
 let playerCar = null;
@@ -447,6 +475,13 @@ function updateHUD() {
   }
 
   wrongWayEl.classList.toggle('hidden', !playerCar.wrongWay);
+  if (draftBadgeEl) {
+    draftBadgeEl.classList.toggle('hidden', !playerCar.isDrafting || gameState !== 'racing');
+  }
+  if (speedVignetteEl) {
+    const vig = THREE.MathUtils.clamp((speedKmh - 235) / 130, 0, 1);
+    speedVignetteEl.style.opacity = String(gameState === 'racing' ? vig * 0.72 : 0);
+  }
   minimap.render(cars);
 }
 
@@ -541,7 +576,26 @@ window.addEventListener('resize', () => {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
+  if (composer) composer.setSize(w, h);
+  if (bloomPass) bloomPass.resolution.set(w, h);
 });
+
+function computeDraftBonus(car) {
+  if (Math.abs(car.speed) < 35) return 0;
+  const L = track.totalLength;
+  let best = 0;
+  for (const other of cars) {
+    if (other === car) continue;
+    let ds = other.s - car.s;
+    if (ds < -L * 0.5) ds += L;
+    if (ds > L * 0.5) ds -= L;
+    if (ds > 4 && ds < 28 && Math.abs(other.lateral - car.lateral) < 2.2) {
+      const b = 0.075 * (1 - (ds - 4) / 28);
+      if (b > best) best = b;
+    }
+  }
+  return best;
+}
 
 // ---------- Main Loop (Fixed Physics Substep) ----------
 let prevTime = performance.now();
@@ -594,10 +648,13 @@ function animate(now) {
         ? { throttle: 0.1, brake: playerCar.speed > 12 ? 0.6 : 0, steer: 0 }
         : input.getInput();
 
-      playerCar.step(FIXED_DT, pInput, raceTime, targetLaps, 1.0);
+      const pDraft = gameState === 'racing' ? computeDraftBonus(playerCar) : 0;
+      playerCar.step(FIXED_DT, pInput, raceTime, targetLaps, 1.0, pDraft);
+      const aiPowerScale = THREE.MathUtils.clamp(difficultyScale, 0.92, 1.08);
       for (const ai of aiControllers) {
         const aiInput = ai.getInput(cars, playerCar, difficultyScale);
-        ai.car.step(FIXED_DT, aiInput, raceTime, targetLaps, 0.99);
+        const aiDraft = computeDraftBonus(ai.car);
+        ai.car.step(FIXED_DT, aiInput, raceTime, targetLaps, aiPowerScale, aiDraft);
       }
       resolveCarCollisions(cars, handleImpact);
       accum -= FIXED_DT;
@@ -629,7 +686,8 @@ function animate(now) {
   }
 
   updateCamera(rawDt, elapsed);
-  renderer.render(scene, camera);
+  if (composer) composer.render();
+  else renderer.render(scene, camera);
 }
 
 // ---------- Read-Only Debug / Verification Hook ----------
@@ -648,6 +706,7 @@ Object.defineProperty(window, '__APEX_GT__', {
       lateral: Number(playerCar.lateral.toFixed(2)),
       heading: Number(playerCar.heading.toFixed(3)),
       surface: playerCar.surface,
+      isDrafting: playerCar.isDrafting,
       wrongWay: playerCar.wrongWay,
       tiltAvailable: input.tiltAvailable,
       tiltActive: input.tiltActive,

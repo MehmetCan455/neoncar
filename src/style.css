@@ -47,6 +47,37 @@ html, body {
   font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 }
 
+/* High-Speed Vignette */
+#speed-vignette {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at center, rgba(0, 0, 0, 0) 52%, rgba(0, 229, 255, 0.14) 84%, rgba(6, 12, 26, 0.56) 100%);
+  transition: opacity 0.12s linear;
+}
+
+/* Slipstream Drafting Indicator */
+#draft-badge {
+  position: fixed;
+  top: 24%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 18;
+  padding: 5px 14px;
+  border-radius: 99px;
+  background: rgba(0, 229, 255, 0.16);
+  border: 1.5px solid var(--accent-cyan);
+  color: var(--accent-cyan);
+  font-size: 0.78rem;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-shadow: 0 0 12px rgba(0, 229, 255, 0.75);
+  box-shadow: 0 0 22px rgba(0, 229, 255, 0.32);
+  pointer-events: none;
+}
+
 /* Wrong Way Banner */
 #wrong-way {
   position: fixed;

@@ -12,8 +12,14 @@
 <body>
   <canvas id="game-canvas"></canvas>
 
+  <!-- High-Speed Radial Vignette -->
+  <div id="speed-vignette"></div>
+
   <!-- Wrong Way Warning -->
   <div id="wrong-way" class="hidden">WRONG WAY</div>
+
+  <!-- Slipstream Drafting Pill -->
+  <div id="draft-badge" class="hidden">⚡ SLIPSTREAM</div>
 
   <!-- Countdown Lights Overlay -->
   <div id="countdown-overlay" class="hidden">
@@ -153,9 +159,9 @@
         <div class="opt-group">
           <label>AI DIFFICULTY</label>
           <div class="seg-group" id="diff-picker">
-            <button class="seg-btn" data-diff="0.88">Rookie</button>
-            <button class="seg-btn active" data-diff="0.97">Pro</button>
-            <button class="seg-btn" data-diff="1.05">Master</button>
+            <button class="seg-btn" data-diff="0.92">Rookie</button>
+            <button class="seg-btn active" data-diff="1.03">Pro</button>
+            <button class="seg-btn" data-diff="1.10">Master</button>
           </div>
         </div>
 

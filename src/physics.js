@@ -44,6 +44,9 @@ export class CarController {
     this.surface = 'asphalt'; // 'asphalt' | 'curb' | 'gravel'
     this.isBraking = false;
     this.isDrifting = false;
+    this.isDrafting = false;
+    this.backfireTimer = 0;
+    this.prevThrottle = 0;
     this.shiftCooldown = 0;
 
     // Track projection & race progress
@@ -96,6 +99,9 @@ export class CarController {
     this.steerVisual = 0;
     this.isBraking = false;
     this.isDrifting = false;
+    this.isDrafting = false;
+    this.backfireTimer = 0;
+    this.prevThrottle = 0;
     this.surface = 'asphalt';
     this.currentLapStartTime = 0;
     this.bestLapTime = null;
@@ -118,11 +124,19 @@ export class CarController {
     this.syncMesh();
   }
 
-  step(dt, input, raceTime, targetLaps, powerScale = 1.0) {
+  step(dt, input, raceTime, targetLaps, powerScale = 1.0, draftBonus = 0) {
     // input: { throttle: 0..1, brake: 0..1, steer: -1..1 (-1 left, +1 right) }
     const throttle = clamp(input.throttle || 0, 0, 1);
     const brake = clamp(input.brake || 0, 0, 1);
     const steer = clamp(input.steer || 0, -1, 1);
+    this.isDrafting = draftBonus > 0.01;
+    this.backfireTimer = Math.max(0, this.backfireTimer - dt);
+
+    // Exhaust crackle/flame on sudden lift-off at high speed
+    if (this.prevThrottle > 0.7 && throttle < 0.15 && Math.abs(this.speed) > 28) {
+      this.backfireTimer = Math.max(this.backfireTimer, 0.16);
+    }
+    this.prevThrottle = throttle;
 
     // Local basis (forward = -Z rotated by heading)
     const fx = -Math.sin(this.heading);
@@ -147,24 +161,25 @@ export class CarController {
       grip = 1.0;
     } else if (absLat <= ROAD_HALF_WIDTH + CURB_WIDTH) {
       this.surface = 'curb';
-      grip = 0.92;
-      extraDrag = 0.25;
+      grip = 0.88;
+      extraDrag = 0.6;
     } else {
+      // Heavy gravel penalty so cutting/running wide hurts lap time
       this.surface = 'gravel';
-      grip = 0.62;
-      extraDrag = 2.6;
+      grip = 0.46;
+      extraDrag = 8.5;
     }
 
-    // Engine torque / acceleration / braking / reverse
+    // Engine torque / acceleration / braking / reverse (with slipstream draft bonus)
     const reversing = this.gear === 0;
     let accel = 0;
     let brakeLight = false;
+    const effMaxSpeed = MAX_FORWARD_SPEED + (this.isDrafting ? 6.0 : 0);
 
     if (throttle > 0.02 && (!reversing || vForward >= -0.4)) {
       if (reversing && vForward >= -0.4) this.gear = 1;
-      // Realistic diminishing acceleration curve at high speed
-      const speedNorm = clamp(Math.max(0, vForward) / MAX_FORWARD_SPEED, 0, 1);
-      const torque = (22.0 * (1 - 0.42 * speedNorm * speedNorm) + 6.5) * powerScale;
+      const speedNorm = clamp(Math.max(0, vForward) / effMaxSpeed, 0, 1);
+      const torque = (22.0 * (1 - 0.42 * speedNorm * speedNorm) + 6.5) * powerScale * (1 + draftBonus);
       accel += throttle * torque;
     }
 
@@ -193,24 +208,24 @@ export class CarController {
     }
 
     // Aerodynamic drag + realistic rolling resistance + off-track drag
-    const aeroDrag = 0.00135 * vForward * Math.abs(vForward);
+    const aeroDrag = (0.00135 * (1 - draftBonus * 2.2)) * vForward * Math.abs(vForward);
     const engineBrake = throttle < 0.05 && brake < 0.05 ? 0.10 * vForward : 0;
     const rolling = 0.04 * vForward + engineBrake + Math.sign(vForward) * (0.4 + extraDrag) * (Math.abs(vForward) > 0.3 ? 1 : 0);
     vForward += (accel - aeroDrag - rolling) * dt;
-    vForward = clamp(vForward, MAX_REVERSE_SPEED, MAX_FORWARD_SPEED);
+    vForward = clamp(vForward, MAX_REVERSE_SPEED, effMaxSpeed);
 
-    // Steering response: speed-sensitive lock & smooth yaw stability for mobile tilt
+    // Steering response: speed-sensitive lock + subtle high-speed understeer if not braking
     const absSpeed = Math.abs(vForward);
     const lowSpeedFactor = clamp(absSpeed / 4.2, 0, 1);
-    const highSpeedDamp = 1 / (1 + absSpeed * 0.019);
+    const highSpeedDamp = 1 / (1 + absSpeed * 0.021);
+    const overSpeedUndersteer = (this.isPlayer && absSpeed > 68 && brake < 0.15) ? 0.86 : 1.0;
     const maxSteerAngle = 0.44 * highSpeedDamp + 0.08;
     const steerTargetAngle = -steer * maxSteerAngle; // left input -> positive angle
     this.steerVisual += (steerTargetAngle - this.steerVisual) * Math.min(1, dt * 11);
 
     const dirSign = vForward >= -0.2 ? 1 : -1;
-    // Target yaw rate from bicycle-like model
-    const targetYaw = -steer * (2.55 * highSpeedDamp + 0.52) * lowSpeedFactor * dirSign * (0.78 + 0.22 * grip);
-    this.yawRate += (targetYaw - this.yawRate) * Math.min(1, dt * (this.isPlayer ? 8.5 : 10.5));
+    const targetYaw = -steer * (2.52 * highSpeedDamp + 0.48) * lowSpeedFactor * dirSign * (0.72 + 0.28 * grip) * overSpeedUndersteer;
+    this.yawRate += (targetYaw - this.yawRate) * Math.min(1, dt * (this.isPlayer ? 8.2 : 10.8));
     this.heading = wrapAngle(this.heading + this.yawRate * dt);
 
     // Recompute basis after yaw update for crisp lateral grip
@@ -219,15 +234,15 @@ export class CarController {
     const nrx = Math.cos(this.heading);
     const nrz = -Math.sin(this.heading);
 
-    // Transfer speed with slight inertia into lateral slip (controllable drifts!)
+    // Transfer speed with slight inertia into lateral slip (skillful braking & trail-braking drifts!)
     const prevWorldVx = vForward * fx + vLateral * rx;
     const prevWorldVz = vForward * fz + vLateral * rz;
     vForward = prevWorldVx * nfx + prevWorldVz * nfz;
     vLateral = prevWorldVx * nrx + prevWorldVz * nrz;
 
-    // Lateral tire force clamps smoothly at peak grip (downforce scales cleanly)
-    const lateralStiffness = 13.5 * grip;
-    const maxLatForce = 28.0 * grip;
+    // Realistic lateral tire grip (harder than before — must brake into tight corners!)
+    const lateralStiffness = (this.isPlayer ? 9.8 : 11.4) * grip;
+    const maxLatForce = (this.isPlayer ? 21.0 : 25.0) * grip;
     const latCorrection = clamp(-vLateral * lateralStiffness, -maxLatForce, maxLatForce);
     vLateral += latCorrection * dt;
     // Subtle natural damping so car never oscillates
@@ -257,17 +272,21 @@ export class CarController {
       this.x -= nextProj.right.x * sign * excess;
       this.z -= nextProj.right.z * sign * excess;
 
-      // Remove outward normal velocity component and scrub mild speed
+      // Remove outward normal velocity & scrub speed hard (discourages wall-riding)
       const vn = this.vx * nextProj.right.x * sign + this.vz * nextProj.right.z * sign;
       if (vn > 0) {
-        this.vx -= nextProj.right.x * sign * vn * 1.25;
-        this.vz -= nextProj.right.z * sign * vn * 1.25;
+        this.vx -= nextProj.right.x * sign * vn * 1.28;
+        this.vz -= nextProj.right.z * sign * vn * 1.28;
         if (this.onImpact && vn > 1.8) {
           this.onImpact(clamp(vn / 18, 0.15, 1.0), 'wall', this);
         }
+        const hitScrub = clamp(0.84 - (vn / 42) * 0.10, 0.74, 0.84);
+        this.vx *= hitScrub;
+        this.vz *= hitScrub;
+      } else {
+        this.vx *= 0.86;
+        this.vz *= 0.86;
       }
-      this.vx *= 0.96;
-      this.vz *= 0.96;
 
       // Gently nudge heading back along track tangent
       const tanHeading = Math.atan2(-nextProj.flatTan.x, -nextProj.flatTan.z);
@@ -319,6 +338,7 @@ export class CarController {
       this.shiftCooldown = Math.max(0, this.shiftCooldown - dt);
       if (this.shiftCooldown <= 0) {
         if (this.gear < 6 && vForward > GEAR_MAX_SPEED[this.gear] * 0.96) {
+          if (this.gear >= 2) this.backfireTimer = 0.14;
           this.gear += 1;
           this.shiftCooldown = 0.22;
         } else if (this.gear > 1 && vForward < GEAR_MAX_SPEED[this.gear - 1] * 0.72) {
@@ -354,7 +374,8 @@ export class CarController {
       wheelSpin: this.wheelSpin,
       pitch: this.bodyPitch,
       roll: this.bodyRoll,
-      braking: this.isBraking
+      braking: this.isBraking,
+      backfire: clamp(this.backfireTimer / 0.14, 0, 1)
     });
   }
 
