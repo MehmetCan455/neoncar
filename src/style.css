@@ -61,7 +61,7 @@ html, body {
 /* Slipstream Drafting Indicator */
 #draft-badge {
   position: fixed;
-  top: 24%;
+  top: max(124px, 24%);
   left: 50%;
   transform: translateX(-50%);
   z-index: 18;
@@ -76,6 +76,33 @@ html, body {
   text-shadow: 0 0 12px rgba(0, 229, 255, 0.75);
   box-shadow: 0 0 22px rgba(0, 229, 255, 0.32);
   pointer-events: none;
+}
+
+/* Sharp Corner Braking Alert Pill */
+#brake-warn {
+  position: fixed;
+  top: max(76px, calc(env(safe-area-inset-top) + 70px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 19;
+  padding: 6px 18px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, rgba(220, 38, 38, 0.92), rgba(217, 119, 6, 0.92));
+  border: 1.5px solid #fde047;
+  color: #fff7ed;
+  font-size: 0.88rem;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  white-space: nowrap;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 0 22px rgba(255, 42, 60, 0.68), 0 0 8px rgba(250, 204, 21, 0.55);
+  pointer-events: none;
+  animation: brakePulse 0.32s ease-in-out infinite alternate;
+}
+
+@keyframes brakePulse {
+  from { transform: translateX(-50%) scale(0.96); opacity: 0.86; filter: brightness(0.96); }
+  to { transform: translateX(-50%) scale(1.05); opacity: 1; filter: brightness(1.16); }
 }
 
 /* Wrong Way Banner */
@@ -228,6 +255,22 @@ html, body {
 
 .stat-val {
   font-weight: 800;
+}
+
+.gap-row {
+  justify-content: flex-start;
+  margin-top: 1px;
+  padding-top: 2px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--accent-amber);
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.gap-row.is-leading {
+  color: var(--accent-green);
 }
 
 /* Top Center: Distance to Finish */
@@ -923,6 +966,9 @@ html, body {
     gap: 7px;
     font-size: 0.7rem;
   }
+  .gap-row {
+    font-size: 0.64rem;
+  }
   .hud-top-right {
     gap: 6px;
   }
@@ -936,11 +982,22 @@ html, body {
     border-radius: 7px;
   }
   .hud-top-center {
-    top: max(56px, calc(env(safe-area-inset-top) + 52px));
+    top: max(76px, calc(env(safe-area-inset-top) + 72px));
     left: max(12px, env(safe-area-inset-left));
     right: max(118px, calc(env(safe-area-inset-right) + 112px));
     width: auto;
     transform: none;
+  }
+  #brake-warn {
+    top: max(128px, calc(env(safe-area-inset-top) + 124px));
+    padding: 5px 14px;
+    font-size: 0.76rem;
+    letter-spacing: 0.11em;
+  }
+  #draft-badge {
+    top: max(168px, calc(env(safe-area-inset-top) + 164px));
+    padding: 4px 12px;
+    font-size: 0.68rem;
   }
   .finish-bar-wrap {
     padding: 6px 10px 7px;
@@ -1011,6 +1068,16 @@ html, body {
     bottom: max(10px, env(safe-area-inset-bottom));
     flex-direction: row;
     gap: 10px;
+  }
+  #brake-warn {
+    top: max(64px, calc(env(safe-area-inset-top) + 60px));
+    padding: 4px 14px;
+    font-size: 0.76rem;
+  }
+  #draft-badge {
+    top: max(100px, calc(env(safe-area-inset-top) + 96px));
+    padding: 4px 12px;
+    font-size: 0.68rem;
   }
   .minimap-wrap {
     display: block;

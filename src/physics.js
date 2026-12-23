@@ -69,7 +69,7 @@ export class CarController {
 
   placeOnGrid(slot) {
     const startDistBack = 9.0 + slot * 6.8;
-    const lateralOffset = slot % 2 === 0 ? -3.4 : 3.4;
+    const lateralOffset = slot % 2 === 0 ? -3.0 : 3.0;
     const s = this.track.totalLength - startDistBack;
     const sample = this.track.getSampleAtS(s);
 
@@ -124,11 +124,12 @@ export class CarController {
     this.syncMesh();
   }
 
-  step(dt, input, raceTime, targetLaps, powerScale = 1.0, draftBonus = 0) {
+  step(dt, input, raceTime, targetLaps, powerScale = 1.0, draftBonus = 0, difficultyScale = 1.0) {
     // input: { throttle: 0..1, brake: 0..1, steer: -1..1 (-1 left, +1 right) }
     const throttle = clamp(input.throttle || 0, 0, 1);
     const brake = clamp(input.brake || 0, 0, 1);
     const steer = clamp(input.steer || 0, -1, 1);
+    const isMaster = difficultyScale >= 1.08;
     this.isDrafting = draftBonus > 0.01;
     this.backfireTimer = Math.max(0, this.backfireTimer - dt);
 
@@ -166,15 +167,17 @@ export class CarController {
     } else {
       // Heavy gravel penalty so cutting/running wide hurts lap time
       this.surface = 'gravel';
-      grip = 0.46;
-      extraDrag = 8.5;
+      grip = 0.38;
+      extraDrag = 11.5;
     }
 
     // Engine torque / acceleration / braking / reverse (with slipstream draft bonus)
     const reversing = this.gear === 0;
     let accel = 0;
     let brakeLight = false;
-    const effMaxSpeed = MAX_FORWARD_SPEED + (this.isDrafting ? 6.0 : 0);
+    // Scale AI top speed slightly with powerScale so fast Master AI can pull away/defend on straights
+    const speedScale = this.isPlayer ? 1.0 : (1.0 + (powerScale - 1.0) * 0.65);
+    const effMaxSpeed = MAX_FORWARD_SPEED * speedScale + (this.isDrafting ? 6.0 : 0);
 
     if (throttle > 0.02 && (!reversing || vForward >= -0.4)) {
       if (reversing && vForward >= -0.4) this.gear = 1;
@@ -214,17 +217,38 @@ export class CarController {
     vForward += (accel - aeroDrag - rolling) * dt;
     vForward = clamp(vForward, MAX_REVERSE_SPEED, effMaxSpeed);
 
-    // Steering response: speed-sensitive lock + subtle high-speed understeer if not braking
+    // Steering response: speed-sensitive lock + friction-circle understeer when slipping hard
     const absSpeed = Math.abs(vForward);
+    const absLatSlip = Math.abs(vLateral);
     const lowSpeedFactor = clamp(absSpeed / 4.2, 0, 1);
     const highSpeedDamp = 1 / (1 + absSpeed * 0.021);
-    const overSpeedUndersteer = (this.isPlayer && absSpeed > 68 && brake < 0.15) ? 0.86 : 1.0;
+    const overSpeedUndersteer = (this.isPlayer && absSpeed > 64 && brake < 0.15) ? 0.84 : 1.0;
+    // When lateral slip climbs past threshold, front tires saturate (understeer on over-fast entry)
+    const slipUndersteer = this.isPlayer
+      ? clamp(1.0 - Math.max(0, absLatSlip - 2.6) * 0.048, 0.58, 1.0)
+      : 1.0;
     const maxSteerAngle = 0.44 * highSpeedDamp + 0.08;
     const steerTargetAngle = -steer * maxSteerAngle; // left input -> positive angle
     this.steerVisual += (steerTargetAngle - this.steerVisual) * Math.min(1, dt * 11);
 
+    // Subtle throttle-induced oversteer kick when flooring throttle mid-slide on Master
+    let oversteerKick = 0;
+    if (this.isPlayer && isMaster && absSpeed > 18 && absLatSlip > 4.0 && throttle > 0.72) {
+      const slideNorm = clamp((absLatSlip - 4.0) / 6.0, 0, 1);
+      const thrNorm = clamp((throttle - 0.72) / 0.28, 0, 1);
+      oversteerKick = Math.sign(vLateral) * slideNorm * thrNorm * 0.28;
+    }
+
     const dirSign = vForward >= -0.2 ? 1 : -1;
-    const targetYaw = -steer * (2.52 * highSpeedDamp + 0.48) * lowSpeedFactor * dirSign * (0.72 + 0.28 * grip) * overSpeedUndersteer;
+    const targetYaw =
+      -steer *
+        (2.52 * highSpeedDamp + 0.48) *
+        lowSpeedFactor *
+        dirSign *
+        (0.72 + 0.28 * grip) *
+        overSpeedUndersteer *
+        slipUndersteer +
+      oversteerKick;
     this.yawRate += (targetYaw - this.yawRate) * Math.min(1, dt * (this.isPlayer ? 8.2 : 10.8));
     this.heading = wrapAngle(this.heading + this.yawRate * dt);
 
@@ -240,13 +264,24 @@ export class CarController {
     vForward = prevWorldVx * nfx + prevWorldVz * nfz;
     vLateral = prevWorldVx * nrx + prevWorldVz * nrz;
 
-    // Realistic lateral tire grip (harder than before — must brake into tight corners!)
-    const lateralStiffness = (this.isPlayer ? 9.8 : 11.4) * grip;
-    const maxLatForce = (this.isPlayer ? 21.0 : 25.0) * grip;
+    // Player gets slightly tighter grip margin on Master (0.93x vs 1.0x Pro); AI keeps crisp grip
+    const effGrip = this.isPlayer ? grip * (isMaster ? 0.93 : 1.0) : grip;
+    const lateralStiffness = (this.isPlayer ? 9.8 : 13.0) * effGrip;
+    const maxLatForce = (this.isPlayer ? 21.0 : 29.0) * effGrip;
     const latCorrection = clamp(-vLateral * lateralStiffness, -maxLatForce, maxLatForce);
     vLateral += latCorrection * dt;
     // Subtle natural damping so car never oscillates
     vLateral *= Math.max(0, 1 - dt * 1.4);
+
+    // Induced cornering slip drag slows clumsy high-slip slides
+    if (this.isPlayer && Math.abs(vLateral) > 0.8) {
+      const slipDrag = 0.16 * Math.abs(vLateral) * dt;
+      if (Math.abs(vForward) > slipDrag) {
+        vForward -= Math.sign(vForward) * slipDrag;
+      } else {
+        vForward = 0;
+      }
+    }
 
     // Recompose world velocity
     this.vx = vForward * nfx + vLateral * nrx;
@@ -277,15 +312,15 @@ export class CarController {
       if (vn > 0) {
         this.vx -= nextProj.right.x * sign * vn * 1.28;
         this.vz -= nextProj.right.z * sign * vn * 1.28;
-        if (this.onImpact && vn > 1.8) {
-          this.onImpact(clamp(vn / 18, 0.15, 1.0), 'wall', this);
+        if (this.onImpact && vn > 1.5) {
+          this.onImpact(clamp(vn / 13, 0.25, 1.0), 'wall', this);
         }
-        const hitScrub = clamp(0.84 - (vn / 42) * 0.10, 0.74, 0.84);
+        const hitScrub = clamp(0.74 - (vn / 36) * 0.10, 0.64, 0.74);
         this.vx *= hitScrub;
         this.vz *= hitScrub;
       } else {
-        this.vx *= 0.86;
-        this.vz *= 0.86;
+        this.vx *= 0.74;
+        this.vz *= 0.74;
       }
 
       // Gently nudge heading back along track tangent

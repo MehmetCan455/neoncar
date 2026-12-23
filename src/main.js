@@ -25,12 +25,14 @@ const countdownText = document.getElementById('countdown-text');
 const countdownLamps = Array.from(document.querySelectorAll('.f1-lamp'));
 const wrongWayEl = document.getElementById('wrong-way');
 const draftBadgeEl = document.getElementById('draft-badge');
+const brakeWarnEl = document.getElementById('brake-warn');
 const speedVignetteEl = document.getElementById('speed-vignette');
 
 const hudPos = document.getElementById('hud-pos');
 const hudPosSuffix = document.getElementById('hud-pos-suffix');
 const hudLap = document.getElementById('hud-lap');
 const hudTimer = document.getElementById('hud-timer');
+const hudGapEl = document.getElementById('hud-gap');
 const hudDist = document.getElementById('hud-dist');
 const hudProgressFill = document.getElementById('hud-progress-fill');
 const hudGear = document.getElementById('hud-gear');
@@ -125,7 +127,7 @@ let gameState = 'menu'; // 'menu' | 'countdown' | 'racing' | 'paused' | 'finishe
 let selectedColor = 0xe11d48;
 let selectedAccent = 0x111827;
 let targetLaps = 1;
-let difficultyScale = 1.03; // Pro default (tougher racing)
+let difficultyScale = 1.00; // Pro default
 let cameraMode = 0; // 0: Dynamic Chase, 1: Hood, 2: Far Chase
 let raceTime = 0;
 let countdownTimer = 0;
@@ -314,6 +316,7 @@ function startNewRace() {
   screenShake = 0;
   finishConfettiTimer = 0;
   wrongWayEl.classList.add('hidden');
+  if (brakeWarnEl) brakeWarnEl.classList.add('hidden');
   track.setStartLights('off');
 
   // Snap camera behind player car
@@ -351,6 +354,7 @@ function showMenu() {
   finishOverlay.classList.add('hidden');
   countdownOverlay.classList.add('hidden');
   wrongWayEl.classList.add('hidden');
+  if (brakeWarnEl) brakeWarnEl.classList.add('hidden');
   track.setStartLights('off');
   for (const c of cars) c.placeOnGrid(c.gridSlot);
   sound.update({ active: false });
@@ -401,6 +405,7 @@ function showFinishScreen() {
   sound.playFinishFanfare();
   effects.emitFinishConfetti(playerCar.x, playerCar.y, playerCar.z);
   wrongWayEl.classList.add('hidden');
+  if (brakeWarnEl) brakeWarnEl.classList.add('hidden');
 
   const standings = getSortedStandings();
   const myRank = standings.indexOf(playerCar) + 1;
@@ -447,6 +452,20 @@ function updateHUD() {
   hudLap.textContent = `${displayLap}/${targetLaps}`;
   hudTimer.textContent = formatTime(raceTime);
 
+  if (hudGapEl) {
+    const leader = standings[0];
+    const speedRef = Math.max(40, Math.abs(playerCar.speed) || 55);
+    if (pos === 1 && standings.length > 1) {
+      const leadSec = Math.max(0, (playerCar.totalProgress - standings[1].totalProgress) / speedRef);
+      hudGapEl.textContent = `LEAD +${leadSec.toFixed(1)}s`;
+      hudGapEl.classList.add('is-leading');
+    } else if (leader) {
+      const gapSec = Math.max(0, (leader.totalProgress - playerCar.totalProgress) / speedRef);
+      hudGapEl.textContent = `GAP +${gapSec.toFixed(1)}s`;
+      hudGapEl.classList.remove('is-leading');
+    }
+  }
+
   const totalRaceDist = targetLaps * track.totalLength;
   const distLeft = Math.max(0, Math.round(totalRaceDist - playerCar.totalProgress));
   hudDist.textContent = distLeft === 0 ? 'FINISHED!' : `${distLeft.toLocaleString('en-US')}m TO FINISH`;
@@ -475,6 +494,28 @@ function updateHUD() {
   }
 
   wrongWayEl.classList.toggle('hidden', !playerCar.wrongWay);
+  if (brakeWarnEl) {
+    let showBrake = false;
+    let warnCurv = 0;
+    if (gameState === 'racing' && !playerCar.wrongWay) {
+      let maxCurv = 0;
+      for (const d of [40, 75, 115]) {
+        const samp = track.getSampleAtS(playerCar.s + d);
+        const absC = Math.abs(samp.curvature);
+        if (absC > maxCurv) {
+          maxCurv = absC;
+          warnCurv = samp.curvature;
+        }
+      }
+      if (maxCurv > 0.0085 && playerCar.speed > Math.sqrt(19.5 / maxCurv) + 14) {
+        showBrake = true;
+      }
+    }
+    brakeWarnEl.classList.toggle('hidden', !showBrake);
+    if (showBrake) {
+      brakeWarnEl.textContent = warnCurv < 0 ? '⚠ BRAKE ◄' : '⚠ BRAKE ►';
+    }
+  }
   if (draftBadgeEl) {
     draftBadgeEl.classList.toggle('hidden', !playerCar.isDrafting || gameState !== 'racing');
   }
@@ -649,12 +690,12 @@ function animate(now) {
         : input.getInput();
 
       const pDraft = gameState === 'racing' ? computeDraftBonus(playerCar) : 0;
-      playerCar.step(FIXED_DT, pInput, raceTime, targetLaps, 1.0, pDraft);
-      const aiPowerScale = THREE.MathUtils.clamp(difficultyScale, 0.92, 1.08);
+      playerCar.step(FIXED_DT, pInput, raceTime, targetLaps, 1.0, pDraft, difficultyScale);
+      const aiPowerScale = difficultyScale >= 1.08 ? 1.09 : difficultyScale >= 0.98 ? 1.02 : 0.92;
       for (const ai of aiControllers) {
         const aiInput = ai.getInput(cars, playerCar, difficultyScale);
         const aiDraft = computeDraftBonus(ai.car);
-        ai.car.step(FIXED_DT, aiInput, raceTime, targetLaps, aiPowerScale, aiDraft);
+        ai.car.step(FIXED_DT, aiInput, raceTime, targetLaps, aiPowerScale, aiDraft, difficultyScale);
       }
       resolveCarCollisions(cars, handleImpact);
       accum -= FIXED_DT;
@@ -714,6 +755,7 @@ Object.defineProperty(window, '__APEX_GT__', {
       gasPressed: input.gasPressed,
       brakePressed: input.brakePressed,
       raceTime: Number(raceTime.toFixed(2)),
+      difficultyScale,
       fps: Math.round(fpsEstimate),
       aiPositions: aiControllers.map((a) => ({
         name: a.car.name,

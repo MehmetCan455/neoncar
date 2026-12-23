@@ -50,8 +50,12 @@
           <span class="stat-label">TIME</span>
           <span id="hud-timer" class="stat-val mono">00:00.0</span>
         </div>
+        <div id="hud-gap" class="stat-row gap-row mono">GAP +0.0s</div>
       </div>
     </div>
+
+    <!-- Corner Braking Warning Pill -->
+    <div id="brake-warn" class="hidden">⚠ BRAKE ►</div>
 
     <!-- Top Center: Distance to Finish Progress Bar -->
     <div class="hud-top-center">
@@ -159,9 +163,9 @@
         <div class="opt-group">
           <label>AI DIFFICULTY</label>
           <div class="seg-group" id="diff-picker">
-            <button class="seg-btn" data-diff="0.92">Rookie</button>
-            <button class="seg-btn active" data-diff="1.03">Pro</button>
-            <button class="seg-btn" data-diff="1.10">Master</button>
+            <button class="seg-btn" data-diff="0.88">Rookie</button>
+            <button class="seg-btn active" data-diff="1.00">Pro</button>
+            <button class="seg-btn" data-diff="1.12">Master</button>
           </div>
         </div>
 

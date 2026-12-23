@@ -8,9 +8,9 @@
   <meta name="theme-color" content="#0b1120" />
   <title>Apex GT — 3D Racing</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230b1120'/><path d='M7 22L16 7l9 15h-5l-4-7-4 7z' fill='%23ff2a3c'/><rect x='7' y='24' width='18' height='3' fill='%2300e5ff'/></svg>" />
-  <script type="module" crossorigin src="./assets/index-D27J5pgc.js"></script>
+  <script type="module" crossorigin src="./assets/index-DjmUSt00.js"></script>
   <link rel="modulepreload" crossorigin href="./assets/three-VVuQv7WJ.js">
-  <link rel="stylesheet" crossorigin href="./assets/index-DMDWEhX1.css">
+  <link rel="stylesheet" crossorigin href="./assets/index-BU2640k6.css">
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -53,8 +53,12 @@
           <span class="stat-label">TIME</span>
           <span id="hud-timer" class="stat-val mono">00:00.0</span>
         </div>
+        <div id="hud-gap" class="stat-row gap-row mono">GAP +0.0s</div>
       </div>
     </div>
+
+    <!-- Corner Braking Warning Pill -->
+    <div id="brake-warn" class="hidden">⚠ BRAKE ►</div>
 
     <!-- Top Center: Distance to Finish Progress Bar -->
     <div class="hud-top-center">
@@ -162,9 +166,9 @@
         <div class="opt-group">
           <label>AI DIFFICULTY</label>
           <div class="seg-group" id="diff-picker">
-            <button class="seg-btn" data-diff="0.92">Rookie</button>
-            <button class="seg-btn active" data-diff="1.03">Pro</button>
-            <button class="seg-btn" data-diff="1.10">Master</button>
+            <button class="seg-btn" data-diff="0.88">Rookie</button>
+            <button class="seg-btn active" data-diff="1.00">Pro</button>
+            <button class="seg-btn" data-diff="1.12">Master</button>
           </div>
         </div>
 

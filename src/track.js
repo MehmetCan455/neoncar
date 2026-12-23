@@ -14,11 +14,11 @@ import {
   createPitFacadeTexture
 } from './textures.js';
 
-export const ROAD_HALF_WIDTH = 6.8;     // Tighter 13.6m technical asphalt width
-export const CURB_WIDTH = 1.2;          // ±6.8m to ±8.0m
-export const RUNOFF_OUTER = 11.4;       // gravel/grass shoulder to barrier
-export const BARRIER_HALF_WIDTH = 11.4; // metal guardrail position
-export const CAR_BARRIER_LIMIT = 10.35; // car center limit inside barrier
+export const ROAD_HALF_WIDTH = 6.4;     // Tight technical 12.8m asphalt width
+export const CURB_WIDTH = 1.2;          // ±6.4m to ±7.6m
+export const RUNOFF_OUTER = 10.8;       // gravel/grass shoulder to barrier
+export const BARRIER_HALF_WIDTH = 10.8; // metal guardrail position
+export const CAR_BARRIER_LIMIT = 9.75;  // car center limit inside barrier
 
 const SAMPLE_COUNT = 1200;
 
@@ -32,24 +32,39 @@ export class Track {
     this.startLights = [];
     this.finishFlags = [];
 
-    // Verified non-intersecting 16-point technical Grand Prix circuit
-    // Narrower road with sharper heavy-braking Turn 1, Forest Chicane & South Hairpin
+    // Verified non-intersecting 23-point technical Grand Prix circuit (~3.28 km)
+    // Flat home straight (0,0,220) -> (0,0,0) -> (0,0,-235), Turn 1 heavy-braking chicane,
+    // uphill/downhill Forest S-bends, 2nd-gear South Hairpin, and Final Bus-Stop Chicane
     const rawPts = [
+      // Home straight
       [0, 0, 0],
-      [0, 0, -280],
-      [-40, 2, -420],
-      [-185, 8, -460],
-      [-360, 14, -490],
-      [-520, 12, -370],
-      [-565, 8, -195],
-      [-405, 5, -90],
-      [-345, 7, 65],
-      [-535, 5, 195],
-      [-620, 2, 385],
-      [-540, 0, 585],
-      [-375, 0, 625],
-      [-220, 2, 480],
-      [-85, 1, 380],
+      [0, 0, -235],
+      // Turn 1 Braking Chicane (~340 -> 130 km/h, Left -> Right -> sweeping West)
+      [-6, 0, -305],
+      [-68, 2, -370],
+      [-92, 4, -468],
+      [-195, 8, -510],
+      // Fast North-West sweeper into Forest S-bends (uphill -> downhill technical esses)
+      [-375, 14, -505],
+      [-545, 19, -460],
+      [-635, 18, -340],  // S-bend entry (left, crest)
+      [-555, 15, -205],  // S-bend 1 (flowing right)
+      [-665, 11, -60],   // S-bend 2 (flowing left, downhill)
+      [-560, 7, 85],     // S-bend 3 (flowing right)
+      [-640, 3, 230],    // S-bend 4 (exit left onto West Run)
+      // West Run down to South Hairpin
+      [-645, 1, 415],
+      [-565, 0, 565],
+      // Slow 2nd-gear South Hairpin (~95 km/h apex)
+      [-505, 0, 620],
+      [-445, 0, 565],
+      // East Run toward Final Bus-Stop Chicane
+      [-385, 2, 430],
+      [-265, 3, 355],
+      // Final Bus-Stop Chicane (Right -> Left) exiting cleanly onto (0,0,220)
+      [-148, 2, 422],
+      [-52, 1, 375],
+      [-4, 0, 290],
       [0, 0, 220]
     ].map(([x, y, z]) => new THREE.Vector3(x, y, z));
 
@@ -514,7 +529,7 @@ export class Track {
       polygonOffsetFactor: -2
     });
     for (let slot = 0; slot < 6; slot++) {
-      const side = slot % 2 === 0 ? -3.4 : 3.4;
+      const side = slot % 2 === 0 ? -3.0 : 3.0;
       const zBack = 9.0 + slot * 6.8;
       // Front bar & side ticks
       const front = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 0.25), boxMat);
@@ -608,7 +623,7 @@ export class Track {
       createSponsorTexture('VELOCE GP', '#0f172a', '#00e5ff'),
       createSponsorTexture('TURBO TECH', '#18181b', '#ff2a3c')
     ];
-    [410, 820].forEach((idx, b) => {
+    [293, 638].forEach((idx, b) => {
       const s = this.samples[idx];
       const bg = new THREE.Group();
       bg.position.copy(s.pos);
